@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title><%= title %></title>
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.tiny.cloud/1/rwv45a9mw7u7gif9pjk37hkgq32yehgdzr81sh3xwfk70zj2/tinymce/6/tinymce.min.js" referrerpolicy="origin"></script>
+    
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.65.15/lib/codemirror.css">
+    <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.15/lib/codemirror.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.15/mode/htmlmixed/htmlmixed.js"></script>
+
+
+    <!-- <link rel="stylesheet" href="/css/style.css"> -->
+    <script>
+//   tinymce.init({
+//     selector: '#htmlEditor',
+//     height: 300,
+//     plugins: 'table code lists',
+//     toolbar: 'bold italic underline | alignleft aligncenter alignright alignjustify | bullist numlist | table | code',
+//     menubar: false,
+//     branding: false,
+//     content_style: `
+//       table {
+//         border-collapse: collapse;
+//         width: 100%;
+//       }
+//       td, th {
+//         border: 1px dashed #ccc;
+//         padding: 4px;
+//       }
+//     `
+//   });
+
+    tinymce.init({
+      selector: '#htmlEditor',
+      height: 500,
+      menubar: false,
+      toolbar: 'bold italic underline | alignleft aligncenter alignright alignjustify | bullist numlist | table | code',
+      plugins: 'code lists',
+      branding: false,
+      content_style: '',
+      valid_elements: '*[*]',          // Allow all elements and attributes
+      extended_valid_elements: '*[*]', // Extra allowance (e.g. <style>, <script>)
+      valid_children: '+body[style],+head[style],+html[head|body]', // Allow <style> inside <head> and <body>
+      content_style: '',               // Prevent TinyMCE from injecting its own CSS
+       setup: (editor) => {
+      // Copy full HTML to hidden input before form submit
+      document.getElementById('data_form').addEventListener('submit', function(e) {
+        // Get raw content including <html>, <head>, <style>, etc.
+        const html = editor.getContent({ format: 'raw' });
+
+        // Put it in the hidden input so it can be posted to the backend
+        document.getElementById('htmlCode').value = html;
+      });
+    }
+    });
+
+//  CodeMirror.fromTextArea(document.getElementById("htmlEditor"), {
+//       mode: "htmlmixed",
+//       lineNumbers: true,
+//       lineWrapping: true
+//     });
+
+  // Optional: Get value from editor
+//   function getHTML() {
+//     const html = editor.getValue();
+//     console.log(html);
+//   }
+</script>
+
+</head>
+<body class="bg-gray-100 p-6 text-sm">
+    <%- body %>
+</body>
+</html>

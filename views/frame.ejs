@@ -1,0 +1,93 @@
+<p><style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      body {
+        height: 100vh;
+        background: linear-gradient(to bottom right, #0f2027, #203a43, #2c5364);
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        font-family: 'Segoe UI', sans-serif;
+      }
+
+      .birthday-card {
+        position: relative;
+        width: 450px;
+        height: 500px;
+        background: #fff;
+        border-radius: 20px;
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
+        overflow: hidden;
+        text-align: center;
+      }
+
+      .birthday-card::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        width: 100%;
+        height: 60px;
+        background: repeating-linear-gradient(
+          -45deg,
+          #f7d358,
+          #f7d358 10px,
+          #f3a953 10px,
+          #f3a953 20px
+        );
+      }
+
+      .photo-frame {
+        margin-top: 70px;
+        width: 300px;
+        height: 300px;
+        background: #000;
+        margin-left: auto;
+        margin-right: auto;
+        border: 6px solid #f7d358;
+        border-radius: 10px;
+        background-size: cover;
+        background-position: center;
+      }
+
+      .balloon {
+        position: absolute;
+        width: 60px;
+        animation: float 6s ease-in-out infinite;
+      }
+
+      .balloon1 { top: 50px; left: -30px; animation-delay: 0s; }
+      .balloon2 { top: 90px; right: -30px; animation-delay: 1s; }
+      .balloon3 { top: 20px; right: 50px; animation-delay: 2s; }
+
+      @keyframes float {
+        0%, 100% { transform: translateY(0px); }
+        50% { transform: translateY(-20px); }
+      }
+
+      .greeting {
+        margin-top: 20px;
+        font-size: 24px;
+        color: #203a43;
+        font-weight: bold;
+      }
+
+      .greeting small {
+        display: block;
+        font-size: 14px;
+        color: #666;
+        margin-top: 5px;
+      }
+
+      .confetti {
+        position: absolute;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        background-image: url('https://www.transparenttextures.com/patterns/confetti.png');
+        opacity: 0.2;
+      }
+    </style></p><div class="birthday-card"><div class="confetti"><br></div><!-- Photo Placeholder --><div class="photo-frame"><div class="flex justify-center"><video autoplay="autoplay" loop="loop" unmuted="" playsinlin="" class="w-full max-w-xl rounded-lg shadow-md" style="width: 100%; height: 100%; object-fit: cover; border-radius: 4px;" controls="controls" src="<%= videoSrc %>" id="video" crossorigin="anonymous" data-mce-src="<%= videoSrc %>" data-mce-style="width: 100%; height: 100%; object-fit: cover; border-radius: 4px;"></video></div></div><div class="greeting">Happy Birthday! 🎉 <small>Wishing you all the happiness and joy</small></div></div>
