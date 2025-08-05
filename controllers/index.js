@@ -11,6 +11,7 @@ const he = require('he');
 
 class IndexController{
     fps = 30;
+
     async index(req,res) {
         try {
             const html = await ejs.renderFile(path.join(__dirname, '../views/video.ejs'), {videoPath : '/uploads/output/final_with_frame.mp4'});
@@ -44,7 +45,6 @@ class IndexController{
 
     async showForm(req,res) {
         try {
-            // const defaultHtml = await ejs.renderFile(path.join(__dirname, '../views/frame.ejs'),{videoSrc : '/uploads/videos/video.mp4'})
             const html = await ejs.renderFile(path.join(__dirname, '../views/form.ejs'),{ defaultHtml: '<h2> Hello </h2>' });
             const finalHtml = await ejs.renderFile(path.join(__dirname, '../views/index.ejs'), {
             title: 'Index',
@@ -71,7 +71,6 @@ class IndexController{
             const frameHtml = req.body.htmlCode
             const parsedHtml = he.decode(frameHtml);
             const finalHtmlPath = path.join(__dirname, '../views/frame.ejs');
-            // const finalHtml = parsedHtml.replace("<%= videoPath %>", videoPath.replace("public", ''));
             fs.writeFileSync(finalHtmlPath, parsedHtml);
 
             const tempFolderPath = path.join(__dirname, '../public/temp')
@@ -79,75 +78,56 @@ class IndexController{
             Helper.createDirIfNotExists(tempFolderPath);
             Helper.createDirIfNotExists(outputFolderPath);
             Helper.clearDirectory(tempFolderPath);
-            Helper.clearDirectory(path.join(__dirname, '../public/uploads/output'));
+            Helper.clearDirectory(outputFolderPath);
 
-            const image1Video   = path.join(tempFolderPath, 'image1_video.mp4');
-            const mainVideo     = path.join(tempFolderPath, 'resized_video.mp4');
-            const image2Video   = path.join(tempFolderPath, 'image2_video.mp4');
-            const frameVideo    = path.join(tempFolderPath, 'frame_video.mp4');
-            const outputFinal   = path.join(__dirname, '../public/uploads/output/final_with_frame.mp4');
-            
+            // Record frame HTML to create frame video
             await this.recordFrameHTML()
             
-            let tasks = [];
-            // Convert image1 to 2-second video
-            if (image1Path) {
-                tasks.push(new Promise((resolve, reject) => {
-                ffmpeg(image1Path)
-                    .loop(2)
-                    .size('1280x720')
-                    .output(image1Video)
-                    .outputOptions('-pix_fmt','yuv420p')
-                    .outputOptions('-r','25')
-                    .on('end', resolve)
-                    .on('error', reject)
-                    .run();
-                }));
-            }
-
-            // Resize main video to 1280x720
-            tasks.push(new Promise((resolve, reject) => {
-                ffmpeg(frameVideo)
-                .size('1280x720')
-                .output(mainVideo)
-                .outputOptions('-pix_fmt','yuv420p')
-                .on('end', resolve)
-                .on('error', reject)
-                .run();
-            }));
-
-            // Convert image2 to 2-second video
-            if (image2Path) {
-                tasks.push(new Promise((resolve, reject) => {
-                ffmpeg(image2Path)
-                    .loop(2)
-                    .size('1280x720')
-                    .output(image2Video)
-                    .outputOptions('-pix_fmt','yuv420p')
-                    .outputOptions('-r','25')
-                    .on('end', resolve)
-                    .on('error', reject)
-                    .run();
-                }));
-            }
-
-            // Wait for all conversions to finish
-            await Promise.all(tasks);
-
-            // List of videos to concatenate
-            const inputs = [];
-            if (fs.existsSync(image1Video)) inputs.push(image1Video);
-            inputs.push(mainVideo);
-            if (fs.existsSync(image2Video)) inputs.push(image2Video);
+            const frameVideo = path.join(tempFolderPath, 'frame_video.mp4');
             
-            tasks = [];
-
+            // Collect all input files
+            const allInputs = [];
+            if (image1Path) allInputs.push(image1Path);
+            allInputs.push(frameVideo);
+            if (image2Path) allInputs.push(image2Path);
+            
+            // Find maximum dimensions from all inputs
+            const { maxWidth, maxHeight } = await Helper.findMaxDimensions(allInputs);
+            
+            // Process each input with padding
+            const processedVideos = [];
+            let commands = [];
+            
+            if (image1Path) {
+                const image1Video = path.join(tempFolderPath, 'image1_video.mp4');
+                commands.push(
+                    this.scaleAndPadMedia(image1Path, image1Video, maxWidth, maxHeight, true, 2)
+                );
+                processedVideos.push(image1Video);
+            }
+            
+            const mainVideo = path.join(tempFolderPath, 'resized_video.mp4');
+            commands.push(
+                this.scaleAndPadMedia(frameVideo, mainVideo, maxWidth, maxHeight, false)
+            );
+            processedVideos.push(mainVideo);
+            
+            if (image2Path) {
+                const image2Video = path.join(tempFolderPath, 'image2_video.mp4');
+                commands.push(
+                    this.scaleAndPadMedia(image2Path, image2Video, maxWidth, maxHeight, true, 2)
+                );
+                processedVideos.push(image2Video);
+            }
+            
+            await Promise.all(commands);
+            
             // Convert MP4s to TS format for concat
-            for (let i = 0; i < inputs.length; i++) {
-                const tsPath = `public/temp/part${i}.ts`;
-                tasks.push(tsPath);
+            const tsFiles = [];
+            for (let i = 0; i < processedVideos.length; i++) {
+                const tsPath = path.join(tempFolderPath, `part${i}.ts`);
                 await new Promise((resolve, reject) => {
-                ffmpeg(inputs[i])
+                    ffmpeg(processedVideos[i])
                     .outputOptions('-c', 'copy')
                     .outputOptions('-bsf:v', 'h264_mp4toannexb')
                     .format('mpegts')
@@ -156,12 +136,14 @@ class IndexController{
                     .on('error', reject)
                     .run();
                 });
+                tsFiles.push(tsPath);
             }
 
             // Concatenate TS files
+            const outputFinal = path.join(outputFolderPath, 'final_with_frame.mp4');
             await new Promise((resolve, reject) => {
                 ffmpeg()
-                .input(`concat:${tasks.join('|')}`)
+                .input(`concat:${tsFiles.join('|')}`)
                 .outputOptions('-c','copy')
                 .format('mp4')
                 .output(outputFinal)
@@ -170,6 +152,7 @@ class IndexController{
                 .run();
             });
 
+            console.log(`Final video created with dimensions: ${maxWidth}x${maxHeight}`);
             res.redirect('/');
         } catch (error) {
             console.error('Error:', error);
@@ -179,7 +162,7 @@ class IndexController{
             });
         }
     }
-
+    
     async getVideoDuration(videoPath) {
         const output = execFileSync(ffprobePath, [
             '-v', 'error',
@@ -212,13 +195,12 @@ class IndexController{
             
             await page.setViewport({ width: 1280, height: 720 });
             
-            const baseUrl = process.env.BASE_URL || 'http://localhost:3001';
+            const baseUrl = process.env.BASE_URL || `http://localhost:${process.env.PORT}`;
             await page.goto(`${baseUrl}/frame`, { 
                 waitUntil: 'domcontentloaded',
                 timeout: 30000 
             });
 
-            // Wait for video element to exist
             await page.waitForSelector('#video', { timeout: 10000 });
             
             const videoInfo = await page.evaluate(async () => {
@@ -272,14 +254,11 @@ class IndexController{
                 };
             });
 
-            // Get video duration
             console.log('Video info:', videoInfo);
             const durationInSeconds = videoInfo.duration;
             
-            // Prepare screenshot capture
             const screenshotFolder = path.join(__dirname, '../public/frames');
             
-            // Clean and create frames directory
             if (fs.existsSync(screenshotFolder)) {
                 fs.rmSync(screenshotFolder, { recursive: true, force: true });
             }
@@ -292,15 +271,12 @@ class IndexController{
             await this.recordSynchronizedFrames(page, element, screenshotFolder, durationInSeconds);
             await browser.close();
             
-            
-            // Create video from frames
             const tempOutputPath = path.join(__dirname, '../public/temp/frame_video_' + Date.now() + '.mp4');
             const finalOutputPath = path.join(__dirname, '../public/temp/frame_video.mp4');
             
             await this.createVideoFromFrames(screenshotFolder, tempOutputPath);
             await this.mergeWithAudio(tempOutputPath, path.join(__dirname, '../public/uploads/videos/video.mp4'), finalOutputPath);
             
-            // Clean up temporary files
             fs.rmSync(screenshotFolder, { recursive: true, force: true });
             
             return this;
@@ -313,19 +289,52 @@ class IndexController{
         }
     }
 
+    // Scale and pad video/image to target dimensions with white background
+    async scaleAndPadMedia(inputPath, outputPath, targetWidth, targetHeight, isImage = false, duration = 2) {
+        return new Promise((resolve, reject) => {
+            
+            const command = ffmpeg(inputPath);
+            
+            if (isImage) {
+                command
+                    .inputOptions(['-loop', '1', '-t', duration.toString()])
+                    .inputOptions(['-r', '25']);
+            }
+            
+            const scaleFilter = `scale='min(${targetWidth},iw*${targetHeight}/ih)':'min(${targetHeight},ih*${targetWidth}/iw)'`;
+            const padFilter = `pad=${targetWidth}:${targetHeight}:(${targetWidth}-iw)/2:(${targetHeight}-ih)/2:white`;
+            
+            command
+                .videoFilters([scaleFilter, padFilter])
+                .outputOptions([
+                    '-pix_fmt', 'yuv420p',
+                    '-r', '25',
+                    '-c:v', 'libx264',
+                    '-crf', '23'
+                ])
+                .output(outputPath)
+                .on('end', () => {
+                    console.log(`Successfully processed: ${outputPath}`);
+                    resolve();
+                })
+                .on('error', (err) => {
+                    console.error(`FFmpeg error for ${inputPath}:`, err.message);
+                    reject(err);
+                })
+                .run();
+        });
+    }
+
     async recordSynchronizedFrames(page, element, screenshotFolder, duration) {
         const totalFrames = Math.ceil(duration * this.fps);
         
-        // Start video playback
         await page.evaluate(() => {
             const video = document.getElementById('video');
             video.currentTime = 0;
             return video.play();
         });
         
-        // Record frames synchronized with video playback
         await new Promise(async (resolve, reject) => {
-            
             for (let i = 0; i < totalFrames; i++) {
                  const time = i / this.fps;
                  await page.evaluate((time) => {
@@ -338,7 +347,7 @@ class IndexController{
                 }, time);
                 const fileName = path.join(screenshotFolder, `frame_${String(i).padStart(4, '0')}.png`);
                 await element.screenshot({ path: fileName });
-                    console.log(`Captured frame ${i + 1}/${totalFrames}`);
+                console.log(`Captured frame ${i + 1}/${totalFrames}`);
             }
             resolve();
         });
@@ -374,15 +383,15 @@ class IndexController{
                 });
             } else {
                 return new Promise((resolve, reject) => {
-                 ffmpeg()
-                .input(videoPath)
-                .noAudio()                         
-                .outputOptions('-c:v', 'copy')
-                .save(outputPath)
-                .on('end', () => resolve())
-                .on('error', reject);
-                });
-            }
+                    ffmpeg()
+                    .input(videoPath)
+                    .noAudio()                         
+                    .outputOptions('-c:v', 'copy')
+                    .save(outputPath)
+                    .on('end', () => resolve())
+                    .on('error', reject);
+                    });
+                }
         })
         .catch(err => console.error('ffprobe error:', err));
     }
